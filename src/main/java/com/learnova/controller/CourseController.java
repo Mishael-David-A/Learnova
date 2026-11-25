@@ -1,11 +1,15 @@
 package com.learnova.controller;
 
 import com.learnova.model.Course;
+import com.learnova.model.Lesson;
 import com.learnova.model.User;
 import com.learnova.repository.CourseRepository;
 import com.learnova.repository.EnrollmentRepository;
+import com.learnova.repository.LessonProgressRepository;
 import com.learnova.repository.LessonRepository;
 import com.learnova.repository.UserRepository;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -20,17 +24,20 @@ public class CourseController {
     private final CourseRepository courseRepository;
     private final EnrollmentRepository enrollmentRepository;
     private final LessonRepository lessonRepository;
+    private final LessonProgressRepository lessonProgressRepository;
     private final UserRepository userRepository;
 
     public CourseController(
             CourseRepository courseRepository,
             EnrollmentRepository enrollmentRepository,
             LessonRepository lessonRepository,
+            LessonProgressRepository lessonProgressRepository,
             UserRepository userRepository
     ) {
         this.courseRepository = courseRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.lessonRepository = lessonRepository;
+        this.lessonProgressRepository = lessonProgressRepository;
         this.userRepository = userRepository;
     }
 
@@ -85,24 +92,37 @@ public class CourseController {
 
     @Transactional
     @DeleteMapping("/{id}")
-    public String deleteCourse(
+    public ResponseEntity<String> deleteCourse(
             @PathVariable Long id,
             Authentication authentication
     ) {
-        Course course = courseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Course not found"));
-
         String email = authentication.getName();
 
+        Course course = courseRepository.findById(id)
+                .orElse(null);
+
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Course not found");
+        }
+
         if (!course.getInstructor().getEmail().equals(email)) {
-            throw new RuntimeException("You can only delete your own courses");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You can only delete your own courses");
+        }
+
+        List<Lesson> lessons = lessonRepository.findByCourseId(id);
+
+        for (Lesson lesson : lessons) {
+            lessonProgressRepository.deleteByLessonId(lesson.getId());
         }
 
         lessonRepository.deleteByCourseId(id);
+
         enrollmentRepository.deleteByCourseId(id);
 
         courseRepository.delete(course);
 
-        return "Course deleted successfully";
+        return ResponseEntity.ok("Course deleted successfully");
     }
 }

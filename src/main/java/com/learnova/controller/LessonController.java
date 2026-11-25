@@ -34,37 +34,39 @@ public class LessonController {
     }
 
     @GetMapping("/api/courses/{courseId}/lessons")
-    public List<Lesson> getLessons(
-            @PathVariable Long courseId,
-            Authentication authentication
-    ) {
-        Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new RuntimeException("Course not found"));
-
-        String email = authentication.getName();
-
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("User not found"));
-
-        boolean isInstructor =
-                course.getInstructor().getId().equals(user.getId());
-
-        boolean isEnrolled =
-                enrollmentRepository.existsByStudentIdAndCourseId(
-                        user.getId(),
-                        courseId
-                );
-
-        if (!isInstructor && !isEnrolled) {
-            throw new RuntimeException(
-                    "Enroll in this course to access lessons"
-            );
-        }
-
-        return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+public List<Lesson> getLessons(
+        @PathVariable Long courseId,
+        Authentication authentication
+) {
+    if (authentication == null || !authentication.isAuthenticated()) {
+        return List.of();
     }
 
-    @PostMapping("/api/courses/{courseId}/lessons")
+    Course course = courseRepository.findById(courseId)
+            .orElseThrow(() -> new RuntimeException("Course not found"));
+
+    String email = authentication.getName();
+
+    User user = userRepository.findByEmail(email)
+            .orElseThrow(() -> new RuntimeException("User not found"));
+
+    boolean isInstructor =
+            course.getInstructor().getId().equals(user.getId());
+
+    boolean isEnrolled =
+            enrollmentRepository.existsByStudentIdAndCourseId(
+                    user.getId(),
+                    courseId
+            );
+
+    if (!isInstructor && !isEnrolled) {
+        throw new RuntimeException(
+                "Enroll in this course to access lessons"
+        );
+    }
+
+    return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
+}    @PostMapping("/api/courses/{courseId}/lessons")
     public Lesson createLesson(
             @PathVariable Long courseId,
             @RequestBody Lesson lesson,
