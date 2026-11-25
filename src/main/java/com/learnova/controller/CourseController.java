@@ -42,7 +42,18 @@ public class CourseController {
     }
 
     @GetMapping
-    public List<Course> getAllCourses() {
+    public List<Course> getAllCourses(
+            @RequestParam(required = false) String search,
+            @RequestParam(required = false) String category
+    ) {
+        if (search != null && !search.trim().isEmpty()) {
+            return courseRepository.findByTitleContainingIgnoreCase(search.trim());
+        }
+
+        if (category != null && !category.trim().isEmpty()) {
+            return courseRepository.findByCategory(category.trim());
+        }
+
         return courseRepository.findAll();
     }
 
@@ -124,5 +135,54 @@ public class CourseController {
         courseRepository.delete(course);
 
         return ResponseEntity.ok("Course deleted successfully");
+    }
+
+    @GetMapping("/{id}/lessons")
+    public List<Lesson> getLessons(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        String email = authentication.getName();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        Course course = courseRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Course not found"));
+
+        boolean isInstructor =
+                course.getInstructor().getId().equals(user.getId());
+
+        boolean isEnrolled =
+                enrollmentRepository.existsByStudentIdAndCourseId(
+                        user.getId(),
+                        id
+                );
+
+        if (!isInstructor && !isEnrolled) {
+            throw new RuntimeException("You must be enrolled to view lessons");
+        }
+
+        return lessonRepository.findByCourseIdOrderByOrderIndexAsc(id);
+    }
+
+    @PostMapping("/{id}/lessons")
+    public Lesson createLesson(
+            @PathVariable Long id,
+            @RequestBody Lesson lesson,
+            Authentication authentication
+    ) {
+        Course course = courseRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Course not found"));
+
+        String email = authentication.getName();
+
+        if (!course.getInstructor().getEmail().equals(email)) {
+            throw new RuntimeException("You can only add lessons to your own courses");
+        }
+
+        lesson.setCourse(course);
+
+        return lessonRepository.save(lesson);
     }
 }
