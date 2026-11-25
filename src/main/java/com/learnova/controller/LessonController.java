@@ -4,6 +4,7 @@ import com.learnova.model.Course;
 import com.learnova.model.Lesson;
 import com.learnova.model.User;
 import com.learnova.repository.CourseRepository;
+import com.learnova.repository.EnrollmentRepository;
 import com.learnova.repository.LessonRepository;
 import com.learnova.repository.UserRepository;
 import org.springframework.security.core.Authentication;
@@ -17,20 +18,49 @@ public class LessonController {
 
     private final LessonRepository lessonRepository;
     private final CourseRepository courseRepository;
+    private final EnrollmentRepository enrollmentRepository;
     private final UserRepository userRepository;
 
     public LessonController(
             LessonRepository lessonRepository,
             CourseRepository courseRepository,
+            EnrollmentRepository enrollmentRepository,
             UserRepository userRepository
     ) {
         this.lessonRepository = lessonRepository;
         this.courseRepository = courseRepository;
+        this.enrollmentRepository = enrollmentRepository;
         this.userRepository = userRepository;
     }
 
     @GetMapping("/api/courses/{courseId}/lessons")
-    public List<Lesson> getLessons(@PathVariable Long courseId) {
+    public List<Lesson> getLessons(
+            @PathVariable Long courseId,
+            Authentication authentication
+    ) {
+        Course course = courseRepository.findById(courseId)
+                .orElseThrow(() -> new RuntimeException("Course not found"));
+
+        String email = authentication.getName();
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        boolean isInstructor =
+                course.getInstructor().getId().equals(user.getId());
+
+        boolean isEnrolled =
+                enrollmentRepository.existsByStudentIdAndCourseId(
+                        user.getId(),
+                        courseId
+                );
+
+        if (!isInstructor && !isEnrolled) {
+            throw new RuntimeException(
+                    "Enroll in this course to access lessons"
+            );
+        }
+
         return lessonRepository.findByCourseIdOrderByOrderIndexAsc(courseId);
     }
 
@@ -46,7 +76,9 @@ public class LessonController {
         String email = authentication.getName();
 
         if (!course.getInstructor().getEmail().equals(email)) {
-            throw new RuntimeException("You can only add lessons to your own courses");
+            throw new RuntimeException(
+                    "You can only add lessons to your own courses"
+            );
         }
 
         if (lesson.getOrderIndex() == null) {
@@ -73,7 +105,9 @@ public class LessonController {
         String email = authentication.getName();
 
         if (!lesson.getCourse().getInstructor().getEmail().equals(email)) {
-            throw new RuntimeException("You can only edit lessons in your own courses");
+            throw new RuntimeException(
+                    "You can only edit lessons in your own courses"
+            );
         }
 
         lesson.setTitle(updatedLesson.getTitle());
@@ -97,7 +131,9 @@ public class LessonController {
         String email = authentication.getName();
 
         if (!lesson.getCourse().getInstructor().getEmail().equals(email)) {
-            throw new RuntimeException("You can only delete lessons in your own courses");
+            throw new RuntimeException(
+                    "You can only delete lessons in your own courses"
+            );
         }
 
         lessonRepository.delete(lesson);
