@@ -17,4 +17,6 @@ public interface EnrollmentRepository extends JpaRepository<Enrollment, Long> {
     boolean existsByStudentIdAndCourseId(Long studentId, Long courseId);
 
     void deleteByCourseId(Long courseId);
+
+    List<Enrollment> findByCourseId(Long courseId);
 }
