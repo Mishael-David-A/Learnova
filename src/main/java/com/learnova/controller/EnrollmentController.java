@@ -75,12 +75,53 @@ public class EnrollmentController {
         return enrollmentRepository.findByStudentId(student.getId());
     }
 
+    @GetMapping("/course/{courseId}/students")
+    public ResponseEntity<?> getEnrolledStudents(
+            @PathVariable Long courseId,
+            Authentication authentication
+    ) {
+        String email = authentication.getName();
+
+        User instructor = userRepository.findByEmail(email)
+                .orElse(null);
+
+        if (instructor == null) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("User not found");
+        }
+
+        Course course = courseRepository.findById(courseId)
+                .orElse(null);
+
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Course not found");
+        }
+
+        if (course.getInstructor() == null
+                || !course.getInstructor().getId().equals(instructor.getId())) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You can only view students for your own courses");
+        }
+
+        List<Enrollment> enrollments =
+                enrollmentRepository.findByCourseId(courseId);
+
+        List<String> studentNames = enrollments.stream()
+                .map(enrollment -> enrollment.getStudent().getName())
+                .toList();
+
+        return ResponseEntity.ok(studentNames);
+    }
+
     @DeleteMapping("/course/{courseId}")
     public ResponseEntity<?> unenrollFromCourse(@PathVariable Long courseId) {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
         if (authentication == null || !authentication.isAuthenticated()) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Not logged in");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("Not logged in");
         }
 
         String email = authentication.getName();
@@ -89,14 +130,16 @@ public class EnrollmentController {
                 .orElse(null);
 
         if (student == null) {
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("User not found");
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body("User not found");
         }
 
         Course course = courseRepository.findById(courseId)
                 .orElse(null);
 
         if (course == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("Course not found");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Course not found");
         }
 
         Enrollment enrollment = enrollmentRepository.findByStudentIdAndCourseId(
@@ -105,7 +148,8 @@ public class EnrollmentController {
         ).orElse(null);
 
         if (enrollment == null) {
-            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("You are not enrolled in this course");
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("You are not enrolled in this course");
         }
 
         enrollmentRepository.delete(enrollment);
