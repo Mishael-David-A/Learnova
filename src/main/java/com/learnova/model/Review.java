@@ -10,6 +10,12 @@ public class Review {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(nullable = false)
+    private Integer rating;
+
+    @Column(length = 1000)
+    private String comment;
+
     @ManyToOne
     @JoinColumn(name = "student_id", nullable = false)
     private User student;
@@ -18,10 +24,8 @@ public class Review {
     @JoinColumn(name = "course_id", nullable = false)
     private Course course;
 
-    private int rating;
-
-    @Column(length = 1000)
-    private String reviewText;
+    public Review() {
+    }
 
     public Long getId() {
         return id;
@@ -29,6 +33,22 @@ public class Review {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Integer getRating() {
+        return rating;
+    }
+
+    public void setRating(Integer rating) {
+        this.rating = rating;
+    }
+
+    public String getComment() {
+        return comment;
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment;
     }
 
     public User getStudent() {
@@ -45,21 +65,5 @@ public class Review {
 
     public void setCourse(Course course) {
         this.course = course;
-    }
-
-    public int getRating() {
-        return rating;
-    }
-
-    public void setRating(int rating) {
-        this.rating = rating;
-    }
-
-    public String getReviewText() {
-        return reviewText;
-    }
-
-    public void setReviewText(String reviewText) {
-        this.reviewText = reviewText;
     }
 }

@@ -7,16 +7,17 @@ import com.learnova.repository.CourseRepository;
 import com.learnova.repository.EnrollmentRepository;
 import com.learnova.repository.ReviewRepository;
 import com.learnova.repository.UserRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
-@RequestMapping("/api/courses/{courseId}/reviews")
+@RequestMapping("/api/reviews")
+@CrossOrigin(origins = "http://localhost:5173")
 public class ReviewController {
 
     private final ReviewRepository reviewRepository;
@@ -36,89 +37,149 @@ public class ReviewController {
         this.enrollmentRepository = enrollmentRepository;
     }
 
-    @GetMapping
-    public ResponseEntity<?> getReviews(@PathVariable Long courseId) {
-
-        List<Review> reviews =
-                reviewRepository.findByCourseId(courseId);
-
-        double averageRating = 0;
-
-        if (!reviews.isEmpty()) {
-            int total = 0;
-
-            for (Review review : reviews) {
-                total = total + review.getRating();
-            }
-
-            averageRating = (double) total / reviews.size();
-        }
-
-        Map<String, Object> response = new HashMap<>();
-
-        response.put("reviews", reviews);
-        response.put("averageRating", averageRating);
-        response.put("totalReviews", reviews.size());
-
-        return ResponseEntity.ok(response);
+    @GetMapping("/course/{courseId}")
+    public List<Review> getCourseReviews(
+            @PathVariable Long courseId
+    ) {
+        return reviewRepository.findByCourseId(courseId);
     }
 
-    @PostMapping
-    public ResponseEntity<?> addReview(
+    @PostMapping("/course/{courseId}")
+    @Transactional
+    public ResponseEntity<?> createReview(
             @PathVariable Long courseId,
             @RequestBody Review reviewRequest,
             Authentication authentication
     ) {
-
         String email = authentication.getName();
 
         User student = userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("User not found"));
 
         Course course = courseRepository.findById(courseId)
-                .orElseThrow(() -> new RuntimeException("Course not found"));
+                .orElse(null);
 
-        boolean enrolled = enrollmentRepository
-                .existsByStudentIdAndCourseId(
-                        student.getId(),
-                        course.getId()
-                );
-
-        if (!enrolled) {
-            return ResponseEntity
-                    .badRequest()
-                    .body("You must enroll in this course before reviewing it");
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Course not found");
         }
 
-        if (reviewRequest.getRating() < 1
+        if (reviewRequest.getRating() == null
+                || reviewRequest.getRating() < 1
                 || reviewRequest.getRating() > 5) {
-            return ResponseEntity
-                    .badRequest()
+            return ResponseEntity.badRequest()
                     .body("Rating must be between 1 and 5");
         }
 
-        Review existingReview = reviewRepository
-                .findByStudentIdAndCourseId(
+        boolean isEnrolled =
+                enrollmentRepository.existsByStudentIdAndCourseId(
                         student.getId(),
-                        course.getId()
-                )
+                        courseId
+                );
+
+        if (!isEnrolled) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You must be enrolled to review this course");
+        }
+
+        boolean alreadyReviewed =
+                reviewRepository.existsByStudentIdAndCourseId(
+                        student.getId(),
+                        courseId
+                );
+
+        if (alreadyReviewed) {
+            return ResponseEntity.badRequest()
+                    .body("You have already reviewed this course");
+        }
+
+        Review review = new Review();
+        review.setRating(reviewRequest.getRating());
+        review.setComment(reviewRequest.getComment());
+        review.setStudent(student);
+        review.setCourse(course);
+
+        Review savedReview = reviewRepository.save(review);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedReview);
+    }
+
+    @PutMapping("/{id}")
+    @Transactional
+    public ResponseEntity<?> updateReview(
+            @PathVariable Long id,
+            @RequestBody Review reviewRequest,
+            Authentication authentication
+    ) {
+        String email = authentication.getName();
+
+        Review review = reviewRepository.findById(id)
                 .orElse(null);
 
-        Review review;
+        if (review == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Review not found");
+        }
 
-        if (existingReview != null) {
-            review = existingReview;
-        } else {
-            review = new Review();
-            review.setStudent(student);
-            review.setCourse(course);
+        if (!review.getStudent().getEmail().equals(email)) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You can only edit your own review");
+        }
+
+        if (reviewRequest.getRating() == null
+                || reviewRequest.getRating() < 1
+                || reviewRequest.getRating() > 5) {
+            return ResponseEntity.badRequest()
+                    .body("Rating must be between 1 and 5");
         }
 
         review.setRating(reviewRequest.getRating());
-        review.setReviewText(reviewRequest.getReviewText());
+        review.setComment(reviewRequest.getComment());
 
-        reviewRepository.save(review);
+        Review savedReview = reviewRepository.save(review);
 
-        return ResponseEntity.ok(review);
+        return ResponseEntity.ok(savedReview);
+    }
+
+    @DeleteMapping("/{id}")
+    @Transactional
+    public ResponseEntity<?> deleteReview(
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        String email = authentication.getName();
+
+        Review review = reviewRepository.findById(id)
+                .orElse(null);
+
+        if (review == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Review not found");
+        }
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        boolean isAdmin =
+                "ADMIN".equalsIgnoreCase(user.getRole())
+                        || "ROLE_ADMIN".equalsIgnoreCase(user.getRole());
+
+        boolean isReviewOwner =
+                review.getStudent().getEmail().equals(email);
+
+        boolean isCourseInstructor =
+                review.getCourse().getInstructor() != null
+                        && review.getCourse().getInstructor()
+                                .getEmail()
+                                .equals(email);
+
+        if (!isAdmin && !isReviewOwner && !isCourseInstructor) {
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You do not have permission to delete this review");
+        }
+
+        reviewRepository.delete(review);
+
+        return ResponseEntity.ok("Review deleted successfully");
     }
 }
