@@ -2,6 +2,7 @@ package com.learnova.controller;
 
 import com.learnova.model.Course;
 import com.learnova.model.Lesson;
+import com.learnova.model.Review;
 import com.learnova.model.User;
 import com.learnova.repository.CourseRepository;
 import com.learnova.repository.EnrollmentRepository;
@@ -16,7 +17,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/courses")
@@ -47,19 +51,56 @@ public class CourseController {
     }
 
     @GetMapping
-    public List<Course> getAllCourses(
+    public List<Map<String, Object>> getAllCourses(
             @RequestParam(required = false) String search,
             @RequestParam(required = false) String category
     ) {
+        List<Course> courses;
+
         if (search != null && !search.trim().isEmpty()) {
-            return courseRepository.findByTitleContainingIgnoreCase(search.trim());
+            courses = courseRepository.findByTitleContainingIgnoreCase(
+                    search.trim()
+            );
+        } else if (category != null && !category.trim().isEmpty()) {
+            courses = courseRepository.findByCategory(category.trim());
+        } else {
+            courses = courseRepository.findAll();
         }
 
-        if (category != null && !category.trim().isEmpty()) {
-            return courseRepository.findByCategory(category.trim());
+        List<Map<String, Object>> courseData = new ArrayList<>();
+
+        for (Course course : courses) {
+            Map<String, Object> data = new HashMap<>();
+
+            data.put("id", course.getId());
+            data.put("title", course.getTitle());
+            data.put("description", course.getDescription());
+            data.put("price", course.getPrice());
+            data.put("category", course.getCategory());
+            data.put("instructor", course.getInstructor());
+
+            List<Review> reviews =
+                    reviewRepository.findByCourseId(course.getId());
+
+            double averageRating = 0;
+
+            if (!reviews.isEmpty()) {
+                double total = 0;
+
+                for (Review review : reviews) {
+                    total += review.getRating();
+                }
+
+                averageRating = total / reviews.size();
+            }
+
+            data.put("averageRating", averageRating);
+            data.put("reviewCount", reviews.size());
+
+            courseData.add(data);
         }
 
-        return courseRepository.findAll();
+        return courseData;
     }
 
     @GetMapping("/{id}")
