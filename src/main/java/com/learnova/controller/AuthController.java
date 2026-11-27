@@ -60,6 +60,60 @@ public class AuthController {
         return ResponseEntity.ok(response);
     }
 
+    @PostMapping("/create-admin")
+    public ResponseEntity<?> createAdmin(@RequestBody User adminRequest) {
+        boolean adminExists = userRepository.findAll()
+                .stream()
+                .anyMatch(user ->
+                        "ADMIN".equalsIgnoreCase(user.getRole())
+                                || "ROLE_ADMIN".equalsIgnoreCase(user.getRole())
+                );
+
+        if (adminExists) {
+            return ResponseEntity.badRequest()
+                    .body("An admin account already exists");
+        }
+
+        if (adminRequest.getName() == null
+                || adminRequest.getName().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body("Name is required");
+        }
+
+        if (adminRequest.getEmail() == null
+                || adminRequest.getEmail().trim().isEmpty()) {
+            return ResponseEntity.badRequest().body("Email is required");
+        }
+
+        if (adminRequest.getPassword() == null
+                || adminRequest.getPassword().length() < 6) {
+            return ResponseEntity.badRequest()
+                    .body("Password must be at least 6 characters");
+        }
+
+        if (userRepository.existsByEmail(adminRequest.getEmail())) {
+            return ResponseEntity.badRequest()
+                    .body("Email is already registered");
+        }
+
+        User admin = new User();
+        admin.setName(adminRequest.getName().trim());
+        admin.setEmail(adminRequest.getEmail().trim());
+        admin.setPassword(
+                passwordEncoder.encode(adminRequest.getPassword())
+        );
+        admin.setRole("ADMIN");
+
+        User savedAdmin = userRepository.save(admin);
+
+        Map<String, Object> response = new HashMap<>();
+        response.put("id", savedAdmin.getId());
+        response.put("name", savedAdmin.getName());
+        response.put("email", savedAdmin.getEmail());
+        response.put("role", savedAdmin.getRole());
+
+        return ResponseEntity.ok(response);
+    }
+
     @PostMapping("/login")
     public ResponseEntity<?> login(
             @RequestBody User loginRequest,

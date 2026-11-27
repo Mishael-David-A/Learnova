@@ -7,6 +7,7 @@ import com.learnova.repository.CourseRepository;
 import com.learnova.repository.EnrollmentRepository;
 import com.learnova.repository.LessonProgressRepository;
 import com.learnova.repository.LessonRepository;
+import com.learnova.repository.ReviewRepository;
 import com.learnova.repository.UserRepository;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -15,9 +16,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api/courses")
@@ -28,6 +27,7 @@ public class CourseController {
     private final EnrollmentRepository enrollmentRepository;
     private final LessonRepository lessonRepository;
     private final LessonProgressRepository lessonProgressRepository;
+    private final ReviewRepository reviewRepository;
     private final UserRepository userRepository;
 
     public CourseController(
@@ -35,12 +35,14 @@ public class CourseController {
             EnrollmentRepository enrollmentRepository,
             LessonRepository lessonRepository,
             LessonProgressRepository lessonProgressRepository,
+            ReviewRepository reviewRepository,
             UserRepository userRepository
     ) {
         this.courseRepository = courseRepository;
         this.enrollmentRepository = enrollmentRepository;
         this.lessonRepository = lessonRepository;
         this.lessonProgressRepository = lessonProgressRepository;
+        this.reviewRepository = reviewRepository;
         this.userRepository = userRepository;
     }
 
@@ -122,6 +124,9 @@ public class CourseController {
     ) {
         String email = authentication.getName();
 
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
         Course course = courseRepository.findById(id)
                 .orElse(null);
 
@@ -130,7 +135,15 @@ public class CourseController {
                     .body("Course not found");
         }
 
-        if (!course.getInstructor().getEmail().equals(email)) {
+        boolean isAdmin =
+                "ADMIN".equalsIgnoreCase(user.getRole())
+                        || "ROLE_ADMIN".equalsIgnoreCase(user.getRole());
+
+        boolean isCourseOwner =
+                course.getInstructor() != null
+                        && course.getInstructor().getEmail().equals(email);
+
+        if (!isAdmin && !isCourseOwner) {
             return ResponseEntity.status(HttpStatus.FORBIDDEN)
                     .body("You can only delete your own courses");
         }
@@ -142,6 +155,8 @@ public class CourseController {
         }
 
         lessonRepository.deleteByCourseId(id);
+
+        reviewRepository.deleteByCourseId(id);
 
         enrollmentRepository.deleteByCourseId(id);
 
@@ -164,7 +179,8 @@ public class CourseController {
                 .orElseThrow(() -> new RuntimeException("Course not found"));
 
         boolean isInstructor =
-                course.getInstructor().getId().equals(user.getId());
+                course.getInstructor() != null
+                        && course.getInstructor().getId().equals(user.getId());
 
         boolean isEnrolled =
                 enrollmentRepository.existsByStudentIdAndCourseId(
@@ -190,7 +206,8 @@ public class CourseController {
 
         String email = authentication.getName();
 
-        if (!course.getInstructor().getEmail().equals(email)) {
+        if (course.getInstructor() == null
+                || !course.getInstructor().getEmail().equals(email)) {
             throw new RuntimeException("You can only add lessons to your own courses");
         }
 
