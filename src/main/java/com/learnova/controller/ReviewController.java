@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -45,6 +46,35 @@ public class ReviewController {
             @PathVariable Long courseId
     ) {
         return reviewRepository.findByCourseId(courseId);
+    }
+
+    @GetMapping("/my")
+    public ResponseEntity<?> getMyReviews(
+            Authentication authentication
+    ) {
+        String email = authentication.getName();
+
+        User student = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        List<Review> myReviews =
+                reviewRepository.findByStudentId(student.getId());
+
+        List<Map<String, Object>> reviewData = new ArrayList<>();
+
+        for (Review review : myReviews) {
+            Map<String, Object> data = new LinkedHashMap<>();
+
+            data.put("id", review.getId());
+            data.put("rating", review.getRating());
+            data.put("comment", review.getComment());
+            data.put("courseId", review.getCourse().getId());
+            data.put("courseTitle", review.getCourse().getTitle());
+
+            reviewData.add(data);
+        }
+
+        return ResponseEntity.ok(reviewData);
     }
 
     @GetMapping("/instructor")
