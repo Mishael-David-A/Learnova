@@ -13,7 +13,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/reviews")
@@ -42,6 +45,48 @@ public class ReviewController {
             @PathVariable Long courseId
     ) {
         return reviewRepository.findByCourseId(courseId);
+    }
+
+    @GetMapping("/instructor")
+    public ResponseEntity<?> getInstructorReviews(
+            Authentication authentication
+    ) {
+        String email = authentication.getName();
+
+        User instructor = userRepository.findByEmail(email)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+
+        List<Course> instructorCourses =
+                courseRepository.findByInstructorId(instructor.getId());
+
+        List<Map<String, Object>> reviews = new ArrayList<>();
+
+        for (Course course : instructorCourses) {
+            List<Review> courseReviews =
+                    reviewRepository.findByCourseId(course.getId());
+
+            for (Review review : courseReviews) {
+                Map<String, Object> reviewData = new HashMap<>();
+
+                reviewData.put("id", review.getId());
+                reviewData.put("rating", review.getRating());
+                reviewData.put("comment", review.getComment());
+                reviewData.put("courseId", course.getId());
+                reviewData.put("courseTitle", course.getTitle());
+                reviewData.put("studentName",
+                        review.getStudent() != null
+                                ? review.getStudent().getName()
+                                : "Unknown Student");
+                reviewData.put("studentEmail",
+                        review.getStudent() != null
+                                ? review.getStudent().getEmail()
+                                : "Unknown");
+
+                reviews.add(reviewData);
+            }
+        }
+
+        return ResponseEntity.ok(reviews);
     }
 
     @PostMapping("/course/{courseId}")
