@@ -2,6 +2,9 @@ package com.learnova.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +16,17 @@ public class Course {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @NotBlank(message = "Course title is required")
     private String title;
+
+    @NotBlank(message = "Course description is required")
     private String description;
+
+    @NotNull(message = "Course price is required")
+    @Min(value = 0, message = "Price cannot be negative")
     private Double price;
+
+    @NotBlank(message = "Course category is required")
     private String category;
 
     @ManyToOne

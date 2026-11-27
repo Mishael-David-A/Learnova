@@ -8,13 +8,16 @@ import com.learnova.repository.EnrollmentRepository;
 import com.learnova.repository.LessonProgressRepository;
 import com.learnova.repository.LessonRepository;
 import com.learnova.repository.UserRepository;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/courses")
@@ -64,8 +67,8 @@ public class CourseController {
     }
 
     @PostMapping
-    public Course createCourse(
-            @RequestBody Course course,
+    public ResponseEntity<?> createCourse(
+            @Valid @RequestBody Course course,
             Authentication authentication
     ) {
         String email = authentication.getName();
@@ -75,22 +78,30 @@ public class CourseController {
 
         course.setInstructor(instructor);
 
-        return courseRepository.save(course);
+        Course savedCourse = courseRepository.save(course);
+
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedCourse);
     }
 
     @PutMapping("/{id}")
-    public Course updateCourse(
+    public ResponseEntity<?> updateCourse(
             @PathVariable Long id,
-            @RequestBody Course updatedCourse,
+            @Valid @RequestBody Course updatedCourse,
             Authentication authentication
     ) {
         Course course = courseRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Course not found"));
+                .orElse(null);
+
+        if (course == null) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .body("Course not found");
+        }
 
         String email = authentication.getName();
 
         if (!course.getInstructor().getEmail().equals(email)) {
-            throw new RuntimeException("You can only edit your own courses");
+            return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                    .body("You can only edit your own courses");
         }
 
         course.setTitle(updatedCourse.getTitle());
@@ -98,7 +109,9 @@ public class CourseController {
         course.setPrice(updatedCourse.getPrice());
         course.setCategory(updatedCourse.getCategory());
 
-        return courseRepository.save(course);
+        Course savedCourse = courseRepository.save(course);
+
+        return ResponseEntity.ok(savedCourse);
     }
 
     @Transactional
